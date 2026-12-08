@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inventario Crust</title>
+<meta name="claude:search" content="Checklist de inventario con productos agrupados por categorías (lácteos, carnes, ingredientes, bebidas, secos, aderezos, verduras, papel, congelados y productos de limpieza). Cada producto tiene casilla y cantidad, hay campo de local y fecha del día, y se puede exportar a PDF. Parecido a una hoja de conteo de stock.">
+<style>
+:root{
+  --bg:#F4F4F2; --ink:#1B1B1B; --muted:#6A6A66; --line:#D5D5D0; --field:#fff; --acc:#C2371A; --accink:#fff;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#151515;--ink:#EDEDEA;--muted:#9A9A94;--line:#333330;--field:#1F1F1E;--acc:#FF6B4A;--accink:#151515;color-scheme:dark}
+}
+:root[data-theme="dark"]{--bg:#151515;--ink:#EDEDEA;--muted:#9A9A94;--line:#333330;--field:#1F1F1E;--acc:#FF6B4A;--accink:#151515;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.35}
+main{max-width:560px;margin:0 auto;padding:22px 16px 48px}
+h1{font-size:1.6rem;margin:0;font-weight:800;letter-spacing:-.01em}
+.date{color:var(--muted);margin:2px 0 16px}
+label.f{display:block;font-size:.8rem;color:var(--muted);margin-bottom:4px}
+input[type=text]{font:inherit;color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:8px;padding:10px 12px}
+#store{width:100%;font-size:1.05rem}
+input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 4px}
+.prog{font-weight:700}
+button{font:inherit;font-weight:700;border:1.5px solid var(--line);background:var(--field);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
+button.warn{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.hint{color:var(--muted);font-size:.8rem;margin:0 0 6px}
+h2{display:flex;justify-content:space-between;align-items:baseline;font-size:1rem;text-transform:uppercase;letter-spacing:.06em;margin:26px 0 4px;padding-bottom:6px;border-bottom:2.5px solid var(--acc)}
+.cnt{font-size:.8rem;color:var(--muted);letter-spacing:0;text-transform:none;font-weight:600}
+.row{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.row label{flex:1;display:flex;align-items:center;gap:12px;padding:11px 0;cursor:pointer;min-width:0}
+.row input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--acc)}
+.row.done label span{color:var(--muted)}
+.q{width:64px;text-align:center;padding:7px 4px}
+[hidden]{display:none !important}
+.btns{display:flex;gap:8px}
+.share{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 0}
+a.btn{font:inherit;font-weight:700;border:1.5px solid var(--line);background:var(--field);color:var(--ink);border-radius:8px;padding:8px 12px;text-decoration:none}
+.srch{width:100%;margin:10px 0 2px;font-size:1rem}
+@media print{
+  :root:root:root{--bg:#fff !important;--ink:#111 !important;--muted:#555 !important;--line:#BBB !important;--field:#fff !important;--acc:#C2371A !important;color-scheme:light !important}
+  @page{size:letter;margin:12mm}
+  body{background:#fff;font-size:11px}
+  main{max-width:none;padding:0}
+  .bar button,.hint,.srch,.share{display:none}
+  #cats{column-count:2;column-gap:20px}
+  h2{margin:12px 0 2px;break-after:avoid;font-size:.8rem}
+  .row{break-inside:avoid}
+  .row label{padding:3px 0;gap:8px}
+  .row input[type=checkbox]{width:13px;height:13px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .q{width:44px;padding:1px 2px;font-size:11px;border-radius:2px}
+  #store{border-radius:2px;padding:4px 6px}
+}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+<main>
+  <h1>Inventario Crust</h1>
+  <p class="date" id="date"></p>
+  <label class="f" for="store">Local</label>
+  <input id="store" type="text" autocomplete="off" placeholder="Nombre del local">
+  <div class="bar">
+    <span class="prog" id="prog">0 / 0 contados</span>
+    <span class="btns"><button id="pdf" type="button" hidden>Exportar PDF</button><button id="reset" type="button">Borrar todo</button></span>
+  </div>
+  <div class="share"><button id="shr" type="button" hidden>Compartir</button><a id="wa" class="btn" href="#" target="_blank" rel="noopener">WhatsApp</a><button id="cp" type="button">Copiar texto</button></div>
+  <p class="hint" id="msg" hidden></p>
+  <input id="search" class="srch" type="text" autocomplete="off" placeholder="Buscar producto" aria-label="Buscar producto">
+  <p class="hint" id="hint">Para el PDF: menú de esta página, Exportar, PDF.</p>
+  <div id="cats"></div>
+</main>
+<script>
+(function(){
+  var DATA=[
+  ["Dairy","Whole Mozzarella|Cheddar Block|Brick Cheese|Shredded mozzarella 50/50|Shredded yellow cheese|Parmigiana Cheese wheel|Burrata Cheese|Shaved Parm|Feta|Ricotta|Cream cheese|Provolone|Blue cheese Crumble|Cheese Wiz|Cooper Sharp American|Goat cheese|Butter milk|Butter|Sour Cream|Greek Yogurt|Sliced American Cheese|Sliced Cheddar Cheese|Whole Milk|Eggs|Sour Cream"],
+  ["Meats","Pepperoni|Fennel Sausage|Chicken Breast|Wings|Chorizo|Proscuitto|Bacon|Ground beef|Steaks|Ham"],
+  ["Ingredients","Flour|Kosher Salt|Sugar|Yeast|Semolina Flour|Panko Fine|Granulated Garlic|Crushed Red Seed|Paprika|Italian seasoning|Dill weed|Corn starch|Sesame seeds|Black Pepper|Oregano|Nutella|Confectioners Sugar|Long Hoagie Rolls|Brioche Buns|Detroit Shells"],
+  ["Beverages","Coke 20oz|Diet Coke 20oz|Coke Zero 20oz|Cherry Coke 20oz|Sprite 20oz|Fanta 20oz|Dr. Pepper 20oz|Water bottles|Coke 2 liter|Diet Coke 2 liter|Sprite 2 liter"],
+  ["Dry","Dom Pepino Sauce|Alta Cucina|Jalapeño Slices|Banana Peppers|Sweet Peppers|Pepperoncini|Pickles|Pineapple Rings|Dried cranberries|Walnuts|Roasted Red Peppers|Kalamata Olives|Montreal Seasoning"],
+  ["Dressings/Sauces","Greek Dressing|Caesar dressing|Ranch dressing|Blue cheese dressing|Honey mustard|Korean BBQ Sauce|Mango habanero|Olive oil|10% oil|Mike’s Hot Honey gal|Mike’s Hot Honey p/c|Balsamic Glaze|Canola Fry oil|Honey blend|Hot sauce|French dressing|Relish|Mayo|Ketchup|White Vinegar|Sriracha Sauce"],
+  ["Produce","Green Peppers|Mushrooms|Spinach|Romaine Hearts|Spring Mix|Arugula|Long Hots|Cucumbers|Onions|Red Onions|Basil|Tomatoes|Grape tomatoes|Scallions|Broccoli|Strawberries|Blueberries|Pineapple|Peeled garlic|Chef potatoes|Avocado|Lemons|Fresh Jalapeño|Carrots|Celery|Fresh Dill|Cilantro|Iceberg Lettuce"],
+  ["Paper","10 in Pizza boxes|12 in Pizza boxes|16in Pizza Boxes|10x14 Pizza Boxes|10 inch Pizza pads|12 inch Pizza pads|16 inch Pizza pads|10 x 14 Pizza Pads|#1 Paper Containers|#8 Paper Containers|5x5 eco flute boxes|6x8 eco flute boxes|Hoagie eco flute boxes|#10 brown bags|#20 brown bags|Brown handle bag Small|Brown Handle Bag 13x7x17|Thank You Bags|3.25 oz Portion cups & Lids|2 oz Portion cups & Lids|Saran Film|Aluminum Foil|Salad Bowls & lids|Aluminum Bowls & Lids|Wax Paper 12x12|Wax Paper 15x12|Checkers Paper|Newspaper wrap|Portion Bags 4x2x12|Portion Bags 4x2x8|Paper Plates|Dinner Napkins|Plastic Cutlery Kits|Plastic Cups|Straws|Paper Towels Rolls|Toilet Paper"],
+  ["Paper (2)","Multi-fold Paper Towels|XL Nitrile Gloves|L Nitrile Gloves|1 ply Register Paper|Thermal paper|Printer ink cartridge|Scotch Tape|Masking Tape|Staples|Stamp Pad Ink Refill|Crust Round Stickers|Quart Liquor Bags|20x15 Wrap paper"],
+  ["Frozen","French fries|Mozzarella Moons|Tator Tots|Chicken Tenders|Onion rings|Egg roll wraps|Cauliflower Crust|Gluten free Detroit|Flat Bread"],
+  ["Chemicals","Degreaser|Dish Soap|Bleach|Test strips|Sanitizing tablets|Green Scrubs|Stainless Steel Scrubs|Mop Heads|Hand Soap Refill|Grill Cleaner|Trash Bags|Stainless Steel Cleaner"]
+  ];
+  var d=new Date();
+  var today=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  var KEY='crust-inventario-v1';
+  function fresh(){return {day:today,store:'',c:{},q:{}};}
+  function load(){
+    try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&s.day===today&&s.c&&s.q)return s;}catch(e){}
+    return fresh();
+  }
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+  var S=load();
+  var ds=d.toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  document.getElementById('date').textContent=ds.charAt(0).toUpperCase()+ds.slice(1);
+  var storeEl=document.getElementById('store');
+  storeEl.value=S.store||'';
+  storeEl.addEventListener('input',function(){S.store=storeEl.value;save();});
+
+  var box=document.getElementById('cats'),refs={},secs=[],n=0;
+  DATA.forEach(function(cat){
+    var sec=document.createElement('section');
+    var h=document.createElement('h2'),t=document.createElement('span'),cnt=document.createElement('span');
+    t.textContent=cat[0];cnt.className='cnt';h.appendChild(t);h.appendChild(cnt);sec.appendChild(h);
+    var ids=[];
+    cat[1].split('|').forEach(function(name){
+      var id='i'+(n++);ids.push(id);
+      var row=document.createElement('div'),lab=document.createElement('label');
+      var cb=document.createElement('input');cb.type='checkbox';cb.checked=!!S.c[id];
+      var sp=document.createElement('span');sp.textContent=name;row.dataset.n=name.toLowerCase();
+      lab.appendChild(cb);lab.appendChild(sp);
+      var q=document.createElement('input');q.type='text';q.className='q';q.inputMode='decimal';q.autocomplete='off';
+      q.value=S.q[id]||'';q.setAttribute('aria-label','Cantidad de '+name);
+      row.appendChild(lab);row.appendChild(q);sec.appendChild(row);
+      refs[id]={cb:cb,q:q,row:row};
+      cb.addEventListener('change',function(){S.c[id]=cb.checked;save();update();});
+      q.addEventListener('input',function(){
+        S.q[id]=q.value;
+        if(q.value.trim()!==''){cb.checked=true;S.c[id]=true;}
+        save();update();
+      });
+    });
+    secs.push({ids:ids,cnt:cnt,sec:sec});
+    box.appendChild(sec);
+  });
+
+  function update(){
+    var all=0,done=0;
+    secs.forEach(function(s){
+      var k=0;
+      s.ids.forEach(function(id){var r=refs[id];r.row.className='row'+(r.cb.checked?' done':'');if(r.cb.checked)k++;});
+      s.cnt.textContent=k+' / '+s.ids.length;
+      all+=s.ids.length;done+=k;
+    });
+    document.getElementById('prog').textContent=done+' / '+all+' contados';
+  }
+
+  var rb=document.getElementById('reset'),timer=null;
+  rb.addEventListener('click',function(){
+    if(!rb.classList.contains('warn')){
+      rb.classList.add('warn');rb.textContent='¿Seguro? Tocá de nuevo';
+      timer=setTimeout(function(){rb.classList.remove('warn');rb.textContent='Borrar todo';},3000);
+      return;
+    }
+    clearTimeout(timer);rb.classList.remove('warn');rb.textContent='Borrar todo';
+    var keep=S.store;S=fresh();S.store=keep;save();
+    Object.keys(refs).forEach(function(id){refs[id].cb.checked=false;refs[id].q.value='';});
+    update();
+  });
+  var se=document.getElementById('search');
+  se.addEventListener('input',function(){
+    var t=se.value.trim().toLowerCase();
+    secs.forEach(function(s){
+      var any=false;
+      s.ids.forEach(function(id){
+        var r=refs[id].row,show=!t||r.dataset.n.indexOf(t)>-1;
+        r.hidden=!show;if(show)any=true;
+      });
+      s.sec.hidden=!any;
+    });
+  });
+
+  function makePdf(){
+    var J=window.jspdf&&window.jspdf.jsPDF;
+    if(!J)return null;
+    var doc=new J({unit:'pt',format:'letter'});
+    var M=36,W=612,H=792,gap=20,cw=(W-2*M-gap)/2,rh=14,bottom=H-M,ytop=100,col=0,y=ytop,k=0;
+    function x0(){return M+col*(cw+gap);}
+    function adv(need){
+      if(y+need<=bottom)return;
+      if(col===0){col=1;y=ytop;}else{doc.addPage();col=0;ytop=M;y=ytop;}
+    }
+    doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('Inventario Crust',M,M+14);
+    doc.setFont('helvetica','normal');doc.setFontSize(10);
+    doc.text(document.getElementById('date').textContent,M,M+32);
+    doc.text('Local: '+(S.store||''),M,M+48);
+    DATA.forEach(function(cat){
+      adv(rh*3);
+      doc.setFont('helvetica','bold');doc.setFontSize(9);
+      doc.text(cat[0].toUpperCase(),x0(),y+9);
+      doc.setDrawColor(194,55,26);doc.setLineWidth(1.2);
+      doc.line(x0(),y+13,x0()+cw,y+13);
+      y+=rh+8;
+      cat[1].split('|').forEach(function(name){
+        var id='i'+(k++);
+        adv(rh);
+        var x=x0();
+        doc.setDrawColor(90,90,90);doc.setLineWidth(.6);
+        doc.rect(x,y+1,9,9);
+        if(S.c[id]){doc.setLineWidth(1.2);doc.line(x+2,y+5.5,x+4,y+8);doc.line(x+4,y+8,x+7.5,y+2.5);}
+        doc.setFont('helvetica','normal');doc.setFontSize(9);
+        doc.text(name.replace(/\u2019/g,"'"),x+15,y+8.5);
+        doc.setLineWidth(.6);doc.rect(x+cw-34,y,34,12);
+        if(S.q[id])doc.text(String(S.q[id]),x+cw-17,y+8.5,{align:'center'});
+        doc.setDrawColor(210,210,210);doc.line(x,y+rh-1,x+cw-38,y+rh-1);
+        y+=rh;
+      });
+      y+=6;
+    });
+    return doc;
+  }
+
+  function buildText(){
+    var out=[],k=0,total=0;
+    DATA.forEach(function(cat){
+      var lines=[];
+      cat[1].split('|').forEach(function(name){
+        var id='i'+(k++),q=(S.q[id]||'').trim();
+        if(S.c[id]||q)lines.push('- '+name+(q?': '+q:''));
+      });
+      if(lines.length){out.push(cat[0]);out=out.concat(lines);out.push('');total+=lines.length;}
+    });
+    if(!total)return '';
+    var head=['Inventario Crust',document.getElementById('date').textContent];
+    if(S.store)head.push('Local: '+S.store);
+    return head.join('\n')+'\n\n'+out.join('\n').trim();
+  }
+  var msg=document.getElementById('msg'),wa=document.getElementById('wa'),cp=document.getElementById('cp'),shr=document.getElementById('shr'),mt=null;
+  function say(t){msg.hidden=false;msg.textContent=t;clearTimeout(mt);mt=setTimeout(function(){msg.hidden=true;},4000);}
+  wa.addEventListener('click',function(e){
+    var t=buildText();
+    if(!t){e.preventDefault();say('Primero cargá algún producto.');return;}
+    wa.href='https://wa.me/?text='+encodeURIComponent(t);
+  });
+  function fallbackCopy(t){
+    var ta=document.createElement('textarea');
+    ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    var ok=false;try{ok=document.execCommand('copy');}catch(e){}
+    document.body.removeChild(ta);return ok;
+  }
+  cp.addEventListener('click',function(){
+    var t=buildText();
+    if(!t){say('Primero cargá algún producto.');return;}
+    var done=function(){say('Texto copiado. Pegalo en WhatsApp o en un mensaje.');};
+    var fail=function(){if(fallbackCopy(t))done();else say('No se pudo copiar el texto.');};
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(fail);}else{fail();}
+  });
+  if(navigator.share){
+    shr.hidden=false;
+    shr.addEventListener('click',function(){
+      var t=buildText();
+      if(!t){say('Primero cargá algún producto.');return;}
+      navigator.share({text:t}).catch(function(e){
+        if(e&&e.name==='AbortError')return;
+        say('No se pudo abrir el menú de compartir. Probá con WhatsApp o Copiar texto.');
+      });
+    });
+  }
+
+  var pdfBtn=document.getElementById('pdf'),hint=document.getElementById('hint');
+  pdfBtn.hidden=false;
+  hint.hidden=true;
+  pdfBtn.addEventListener('click',function(){
+    try {
+      var doc=makePdf();
+      if(doc){doc.save('inventario-crust-'+today+'.pdf');}
+      else{window.print();}
+    } catch(e){window.print();}
+  });
+  update();
+})();
+</script>
+</body>
+</html>
